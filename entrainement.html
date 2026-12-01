@@ -112,6 +112,15 @@ section.blk{padding:clamp(64px,10vw,120px) 0 0}
 .tg-item .c{opacity:.5;margin-left:5px}
 .search{flex:1;min-width:220px;max-width:380px;background:var(--card);border:1px solid var(--line2);border-radius:var(--pill);padding:10px 18px;color:var(--ink);font:inherit;font-size:14px;outline:none}
 .search:focus{border-color:#fff}
+.sbar{display:grid;gap:12px;margin:0 0 22px}
+.sfield{position:relative;display:flex;align-items:center}
+.sfield svg{position:absolute;left:18px;width:20px;height:20px;stroke:var(--muted);fill:none;stroke-width:1.8;stroke-linecap:round;pointer-events:none}
+.sfield .search{flex:1;max-width:none;min-width:0;font-size:16px;padding:15px 48px 15px 50px;border-radius:18px;-webkit-appearance:none;appearance:none}
+.sfield .search::-webkit-search-cancel-button{display:none}
+.sclear{position:absolute;right:10px;width:34px;height:34px;border-radius:50%;border:0;background:var(--line2);color:var(--ink);font-size:18px;line-height:1}
+.sugg{display:flex;gap:6px;flex-wrap:wrap}
+.sugg .tg-item.on{background:#fff;color:#000;border-color:#fff}
+.scount{margin:0;color:var(--muted);font-size:13.5px}.scount b{color:var(--ink)}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
 .ecard{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;transition:border-color .2s,transform .25s;position:relative;text-align:left;padding:0}
 .ecard:hover{border-color:#555;transform:translateY(-3px)}
@@ -334,6 +343,8 @@ footer a{color:#cfcfcf}
   .nav-steps{position:sticky;bottom:0;background:var(--bg2);margin:auto -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom))}
   .nav-steps .btn{flex:1}
   .week{grid-template-columns:repeat(7,1fr)}.week .d:nth-child(-n+7){display:none}
+  .searching .filters{display:none}
+  .sugg{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scrollbar-width:none}.sugg::-webkit-scrollbar{display:none}.sugg .tg-item{flex:none}
   .lrow{grid-template-columns:40px 1fr auto;padding-left:14px}.lrow img{width:40px;height:40px}.lrow .t{display:none}
 }
 </style>
@@ -479,6 +490,53 @@ function ExCard({ it, onOpen, inSession, toggle }) {
       <div class="tags">${(it.style || []).map(s => html`<span key=${s}>${STYLES[s]}</span>`)}${(it.zones || []).slice(0, 2).map(z => html`<span key=${z}>${z}</span>`)}</div></div>
   </div>`
 }
+// Recherche par partie du corps : un mot tapé est élargi à ses synonymes (anglais + français) puis cherché
+// dans le nom, les zones, les muscles et les étiquettes de chaque fiche.
+const SYN = {
+  shoulder: ['shoulder', 'deltoid', 'rotator cuff', 'supraspinatus', 'infraspinatus'], epaule: ['shoulder', 'deltoid', 'rotator cuff'],
+  elbow: ['elbow'], coude: ['elbow'], wrist: ['wrist', 'forearm'], poignet: ['wrist', 'forearm'], forearm: ['forearm', 'wrist', 'grip'], 'avant-bras': ['forearm'],
+  arm: ['biceps', 'triceps', 'forearm', 'elbow'], bras: ['biceps', 'triceps', 'forearm', 'elbow'], grip: ['grip', 'forearm'],
+  chest: ['chest', 'pectoral'], pec: ['pectoral', 'chest'], poitrine: ['chest', 'pectoral'],
+  back: ['lower back', 'spine', 'spinal', 'lats', 'trapezius', 'rhomboid', 'upper back'], dos: ['lower back', 'spine', 'spinal', 'lats', 'trapezius', 'rhomboid', 'upper back'],
+  'lower back': ['lower back', 'lumbar', 'quadratus'], lombaire: ['lower back', 'lumbar'], 'upper back': ['upper back', 'trapezius', 'rhomboid', 'thoracic'],
+  spine: ['spine', 'spinal', 'thoracic'], colonne: ['spine', 'spinal', 'thoracic'], neck: ['neck', 'trapezius'], cou: ['neck', 'trapezius'], trap: ['trapezius'], lat: ['lats', 'latissimus'],
+  core: ['core', 'abdominis', 'oblique'], ab: ['core', 'abdominis', 'oblique'], abdo: ['core', 'abdominis', 'oblique'], stomach: ['core', 'abdominis'], belly: ['core', 'abdominis'], oblique: ['oblique'],
+  hip: ['hip'], hanche: ['hip'], groin: ['groin', 'adductor'], aine: ['groin', 'adductor'], adductor: ['adductor', 'groin'],
+  glute: ['glute'], butt: ['glute'], bum: ['glute'], fessier: ['glute'], fesse: ['glute'],
+  leg: ['quadriceps', 'hamstring', 'calves', 'glute', 'knee', 'ankle'], jambe: ['quadriceps', 'hamstring', 'calves', 'glute', 'knee', 'ankle'],
+  thigh: ['quadriceps', 'hamstring', 'adductor'], cuisse: ['quadriceps', 'hamstring', 'adductor'], quad: ['quadriceps'], hamstring: ['hamstring'], ischio: ['hamstring'],
+  knee: ['knee', 'patellar'], genou: ['knee', 'patellar'], calf: ['calves', 'calf', 'soleus', 'gastrocnemius', 'achilles'], calve: ['calves', 'calf', 'soleus', 'gastrocnemius'], mollet: ['calves', 'calf', 'soleus', 'achilles'],
+  shin: ['shin', 'tibialis'], tibia: ['shin', 'tibialis'], ankle: ['ankle', 'achilles'], cheville: ['ankle', 'achilles'], achilles: ['achilles'], achille: ['achilles'],
+  foot: ['foot', 'feet', 'arch', 'plantar', 'toe'], feet: ['foot', 'feet', 'arch', 'plantar', 'toe'], pied: ['foot', 'feet', 'arch', 'plantar', 'toe'], toe: ['toe'], orteil: ['toe'], arch: ['arch', 'plantar'],
+  tendon: ['tendon'], posture: ['posture'], stretch: ['stretch', 'mobility'], etirement: ['stretch', 'mobility'], mobility: ['mobility'], mobilite: ['mobility'],
+}
+const SUGG = ['Shoulder', 'Elbow', 'Back', 'Core', 'Hips', 'Glutes', 'Hamstrings', 'Quads', 'Knee', 'Calves', 'Ankle', 'Feet']
+const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+const INDEX = new Map(ITEMS.map(i => [i.id, {
+  top: norm([i.nom, i.nom_original, ...(i.zones || []), ...(i.muscles || [])].join(' | ')),
+  mid: norm([...(i.tags || []), i.region, i.materiel, ...(i.style || []).map(s => STYLES[s])].join(' | ')),
+  low: norm([i.pourquoi, i.comment].join(' | ')),
+}]))
+function searchTerms(q) {
+  let t = ' ' + norm(q).replace(/[^a-z0-9\- ]/g, ' ').replace(/\s+/g, ' ').trim() + ' '
+  const groups = []
+  for (const k of Object.keys(SYN).filter(k => k.includes(' ')))   // expressions de 2 mots d'abord (« lower back »)
+    if (t.includes(' ' + k + ' ')) { groups.push({ t: SYN[k], syn: true }); t = t.replace(' ' + k + ' ', ' ') }
+  for (const w of t.trim().split(' ').filter(Boolean)) {
+    const k = SYN[w] ? w : SYN[w.replace(/s$/, '')] ? w.replace(/s$/, '') : SYN[w.replace(/es$/, '')] ? w.replace(/es$/, '') : null
+    groups.push(k ? { t: SYN[k], syn: true } : { t: [w], syn: false })
+  }
+  return groups
+}
+function searchScore(it, groups) {   // 0 = ne correspond pas ; chaque mot tapé doit correspondre
+  const ix = INDEX.get(it.id); let total = 0
+  for (const g of groups) {
+    const sc = g.t.some(x => ix.top.includes(x)) ? 3 : g.t.some(x => ix.mid.includes(x)) ? 2 : (!g.syn && g.t.some(x => ix.low.includes(x))) ? 1 : 0
+    if (!sc) return 0
+    total += sc
+  }
+  return total
+}
 function Library({ onOpen, session, toggle }) {
   const [type, setType] = useState(store.get('lib.type', 'tous'))
   const [style, setStyle] = useState('')
@@ -489,13 +547,25 @@ function Library({ onOpen, session, toggle }) {
   const base = cards.filter(i => (type === 'tous' || i.type === type) && (!style || (i.style || []).includes(style)))
   const zc = {}; base.forEach(i => (i.zones || []).forEach(z => zc[z] = (zc[z] || 0) + 1))
   const zones = Object.keys(zc).sort((a, b) => a.localeCompare(b, 'en'))
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-  const list = base.filter(i => (!zone || (i.zones || []).includes(zone)) && words.every(w => JSON.stringify(i).toLowerCase().includes(w)))
+  const groups = useMemo(() => searchTerms(q), [q])
+  const pool = base.filter(i => !zone || (i.zones || []).includes(zone))
+  const list = groups.length
+    ? pool.map(i => [searchScore(i, groups), i]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).map(x => x[1])
+    : pool
+  const nEx = list.filter(i => i.type === 'exercice').length, nSt = list.length - nEx
+  const reset = () => { setQ(''); setZone(''); setStyle('') }
   const ex = cards.filter(i => i.type === 'exercice'), sc = k => ex.filter(i => (i.style || []).includes(k)).length
   const count = t => t === 'tous' ? cards.length : cards.filter(i => i.type === t).length
-  return html`<section class="blk" id="bibliotheque"><div class="wrap">
+  return html`<section class=${'blk' + (q ? ' searching' : '')} id="bibliotheque"><div class="wrap">
     <div class="sec-head"><div><div class="eyebrow" style=${{ marginBottom: '12px' }}>Library</div><h2>Every movement,<br/>explained.</h2></div>
-      <p>Filter by area or style, open a card to see the why, the how and the source video. Click <b style=${{ color: '#fff' }}>+</b> next to an exercise to build your session, then turn it into a routine.</p></div>
+      <p>Search a body part or filter by area and style, then open a card to see the why, the how and the source video. Click <b style=${{ color: '#fff' }}>+</b> next to an exercise to build your session, then turn it into a routine.</p></div>
+    <div class="sbar" role="search">
+      <div class="sfield"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        <input class="search" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" aria-label="Search exercises and stretches by body part" placeholder="Search a body part: shoulder, knee, calves, lower back…" value=${q} onInput=${e => setQ(e.target.value)} />
+        ${q && html`<button class="sclear" aria-label="Clear the search" onClick=${() => setQ('')}>×</button>`}</div>
+      ${(q || zone || style) && html`<p class="scount" aria-live="polite"><b>${list.length}</b> result${list.length === 1 ? '' : 's'}${q ? html` for “${q}”` : ''}${list.length ? `: ${nEx} exercise${nEx === 1 ? '' : 's'}, ${nSt} stretch${nSt === 1 ? '' : 'es'}` : ''} <button class="linkb" onClick=${reset}>Clear all</button></p>`}
+      <div class="sugg" role="group" aria-label="Body parts">${SUGG.map(w => html`<button key=${w} class=${'tg-item' + (norm(q) === norm(w) ? ' on' : '')} onClick=${() => setQ(norm(q) === norm(w) ? '' : w)}>${w}</button>`)}</div>
+    </div>
     <${Tabs.Root} value=${type} onValueChange=${e => { setType(e.value); if (e.value === 'etirement') setStyle('') }}>
       <${Tabs.List} class="tabs-list">
         ${[['tous', 'All'], ['exercice', 'Exercises'], ['etirement', 'Stretches']].map(([v, l]) => html`<${Tabs.Trigger} key=${v} value=${v} class="tabs-trigger">${l}<span class="c">${count(v)}</span><//>`)}
@@ -505,10 +575,9 @@ function Library({ onOpen, session, toggle }) {
     <div class="filters">
       ${type !== 'etirement' && html`<${ToggleRow} label="Style" value=${style} onChange=${setStyle} options=${Object.keys(STYLES).filter(sc).map(k => [k, STYLES[k], sc(k)])} />`}
       <${ToggleRow} label="Area" value=${zone} onChange=${setZone} options=${zones.map(z => [z, z, zc[z]])} />
-      <div class="frow"><span class="lbl">Search</span><input class="search" type="search" placeholder="knee, tendon, home…" value=${q} onInput=${e => setQ(e.target.value)} />
-        ${style && html`<span class="eyebrow">${STYLES[style]} : ${STYLE_AIDE[style]}</span>`}</div>
+      ${style && html`<div class="frow"><span class="eyebrow">${STYLES[style]} : ${STYLE_AIDE[style]}</span></div>`}
     </div>
-    ${list.length ? html`<div class="lgrid">${list.map(it => html`<${ExCard} key=${it.id} it=${it} onOpen=${onOpen} inSession=${session.includes(it.id)} toggle=${toggle} />`)}</div>` : html`<p class="empty">No results. Try another filter.</p>`}
+    ${list.length ? html`<div class="lgrid">${list.map(it => html`<${ExCard} key=${it.id} it=${it} onOpen=${onOpen} inSession=${session.includes(it.id)} toggle=${toggle} />`)}</div>` : html`<p class="empty">Nothing found${q ? html` for “${q}”` : ''}. Try another body part (shoulder, hips, calves…) or <button class="linkb" onClick=${reset}>clear the filters</button>.</p>`}
   </div></section>`
 }
 
