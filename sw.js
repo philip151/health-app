@@ -3,7 +3,7 @@
    - Images des fiches : pré-chargées, servies depuis le cache puis rafraîchies en arrière-plan.
    - Modèle 3D (18 Mo) : cache d'abord, re-téléchargé seulement si le fichier change.
    - Bibliothèques externes (esm.sh, jsdelivr, polices) : cache d'abord. */
-const VERSION = '4214c9b9e0';
+const VERSION = '36b300a16b';
 const MODEL_VERSION = '1794097429-18945768';
 const SHELL = 'shell-' + VERSION, IMG = 'img-v1', CDN = 'cdn-v1', MODEL = 'model-' + MODEL_VERSION;
 const SHELL_URLS = ['./', 'index.html', 'entrainement.html', 'corps.html', 'manifest.webmanifest',

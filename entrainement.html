@@ -180,6 +180,12 @@ section.blk{padding:clamp(64px,10vw,120px) 0 0}
 .ops button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line2);background:none;font-size:13px;line-height:1}
 .ops button:hover:not(:disabled){border-color:#fff}
 .ops button:disabled{opacity:.25;cursor:default}
+.namebar{display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center;margin:16px 0 8px;padding:14px;border:1px solid var(--line2);border-radius:16px;background:var(--card)}
+.namebar .k{grid-column:1/-1;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.namebar .bname{font-size:16px;padding:12px 14px}
+.bname.err{border-color:#ff453a}
+.nameerr{grid-column:1/-1;color:#ff6b61;font-size:12.5px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom));z-index:70;background:#fff;color:#000;border-radius:999px;padding:11px 20px;font-size:13.5px;font-weight:600;box-shadow:0 14px 40px #000a;white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis}
 .bfoot{display:grid;gap:12px;margin-top:22px}
 .bfoot .k{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 .bfoot .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -188,7 +194,7 @@ section.blk{padding:clamp(64px,10vw,120px) 0 0}
 .rcard.cta p{color:var(--muted);margin:0;max-width:420px}
 .linkb{background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;padding:0}
 .linkb:hover{color:#fff}
-@media (max-width:560px){.tray .thumbs,.tray .clear{display:none}.tray{gap:10px;padding-left:16px}.brow{grid-template-columns:44px 1fr;row-gap:8px}.brow .n{display:none}.brow img{width:44px;height:44px}.brow .ops{grid-column:1/-1;justify-content:flex-end}.ops button{width:40px;height:40px}.dlg.confirm .row .btn{flex:1}.builder{padding:22px}}
+@media (max-width:560px){.tray .thumbs,.tray .clear{display:none}.tray{gap:10px;padding-left:16px}.brow{grid-template-columns:44px 1fr;row-gap:8px}.brow .n{display:none}.brow img{width:44px;height:44px}.brow .ops{grid-column:1/-1;justify-content:flex-end}.ops button{width:40px;height:40px}.dlg.confirm .row .btn{flex:1}.builder{padding:22px}.namebar{grid-template-columns:1fr}.namebar .btn{width:100%}}
 
 /* barre séance */
 .tray{position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(140%);z-index:25;background:#fff;color:#000;border-radius:var(--pill);padding:8px 8px 8px 22px;display:flex;align-items:center;gap:16px;box-shadow:0 20px 50px #0009;transition:transform .35s cubic-bezier(.2,.8,.2,1);max-width:calc(100% - 24px)}
@@ -441,7 +447,7 @@ function Stats() {
 }
 
 /* ---------------- routines ---------------- */
-function RoutineCard({ r, onStart, onOpen, onEdit, onDelete }) {
+function RoutineCard({ r, onStart, onOpen, onEdit, onDelete, onCopy }) {
   const imgs = r.etapes.map(e => BYID[e.item]?.image).filter(Boolean).slice(0, 3)
   return html`<article class="rcard">
     <div class="mosaic">${imgs.map(s => html`<img key=${s} src=${s} alt="" loading="lazy" />`)}</div>
@@ -452,7 +458,7 @@ function RoutineCard({ r, onStart, onOpen, onEdit, onDelete }) {
       <ol class="stepl">${r.etapes.map((e, i) => html`<li key=${i} onClick=${() => onOpen(e.item)}><span class="n">${String(i + 1).padStart(2, '0')}</span><b>${BYID[e.item]?.nom || e.item}</b><small>${e.dosage}</small></li>`)}</ol>
       <div class="go"><button class="btn solid" onClick=${() => onStart(r)}>Start${r.perso ? '' : ' · ' + r.duree.replace('≈ ', '')}</button>
         ${r.perso ? html`<button class="btn" onClick=${() => onEdit(r)}>Edit</button><button class="linkb" style=${{ alignSelf: 'center' }} onClick=${() => onDelete(r)}>Delete</button>`
-          : html`<span class="eyebrow" style=${{ alignSelf: 'center' }}>${(r.quand || '').split('.')[0]}</span>`}</div>
+          : html`<button class="btn" onClick=${() => onCopy(r)}>Customize</button><span class="eyebrow" style=${{ alignSelf: 'center' }}>${(r.quand || '').split('.')[0]}</span>`}</div>
     </div>
   </article>`
 }
@@ -710,6 +716,10 @@ function DoseEditor({ it, value, onChange }) {
 }
 function Builder({ open, onClose, session, setSession, doses, setDoses, nom, setNom, editId, onSave, onStart, onClear }) {
   const [del, setDel] = useState(null)
+  const [need, setNeed] = useState(false)
+  const nameRef = useRef(null)
+  useEffect(() => { if (open) setNeed(false) }, [open])
+  const save = () => { if (!nom.trim()) { setNeed(true); nameRef.current?.focus(); return } onSave() }
   const move = (i, d) => setSession(s => { const a = [...s], j = i + d; if (j < 0 || j >= a.length) return s; [a[i], a[j]] = [a[j], a[i]]; return a })
   return html`<${Dialog.Root} open=${open} onOpenChange=${e => !e.open && onClose()} lazyMount unmountOnExit>
     <${Portal}>
@@ -718,8 +728,14 @@ function Builder({ open, onClose, session, setSession, doses, setDoses, nom, set
         <${Dialog.Content} class="dlg builder">
           <${Dialog.CloseTrigger} class="dlg-close" style=${{ margin: '-10px -10px 0 0' }} aria-label="Close">×<//>
           <div class="eyebrow">${editId ? 'Edit my routine' : 'Builder'}</div>
-          <${Dialog.Title} asChild><h2>${editId ? nom || 'My routine' : 'My session'}</h2><//>
-          <${Dialog.Description} asChild><p class="hint">Change the order, set the number of sets and the reps or seconds for each exercise, remove what you do not want, then start your session right away or save it as a routine to do it again.</p><//>
+          <${Dialog.Title} asChild><h2>${editId ? 'My routine' : 'My session'}</h2><//>
+          <${Dialog.Description} asChild><p class="hint">Give it a name and save it to find it again under Routines. Change the order, set the sets and the reps or seconds, remove what you do not want.</p><//>
+          ${session.length > 0 && html`<div class="namebar">
+            <label class="k" for="routine-name">Routine name</label>
+            <input id="routine-name" ref=${nameRef} class=${'bname' + (need ? ' err' : '')} placeholder="e.g. Leg day, Morning mobility" maxlength="60" autocomplete="off" value=${nom} onInput=${e => { setNom(e.target.value); setNeed(false) }} onKeyDown=${e => e.key === 'Enter' && save()} />
+            <button class="btn solid" onClick=${save}>${editId ? 'Save changes' : 'Save routine'}</button>
+            ${need && html`<div class="nameerr" role="alert">Give your routine a name first.</div>`}
+          </div>`}
           ${session.length === 0 && html`<p class="empty">Your session is empty. Close this window and click <b style=${{ color: '#fff' }}>+</b> next to the exercises in the library.</p>`}
           ${session.map((id, i) => { const it = BYID[id] || { nom: id }; return html`<div class="brow" key=${id}>
             <span class="n">${String(i + 1).padStart(2, '0')}</span>
@@ -728,10 +744,7 @@ function Builder({ open, onClose, session, setSession, doses, setDoses, nom, set
             <div class="ops"><button aria-label="Move up" disabled=${i === 0} onClick=${() => move(i, -1)}>↑</button><button aria-label="Move down" disabled=${i === session.length - 1} onClick=${() => move(i, 1)}>↓</button><button class="rm" aria-label=${'Remove ' + it.nom} onClick=${() => setDel(id)}>×</button></div>
           </div>` })}
           ${session.length > 0 && html`<div class="bfoot">
-            <div class="row"><button class="btn solid" onClick=${onStart}>Start the session</button><button class="linkb" onClick=${onClear}>Clear the session</button></div>
-            <div class="k">Or make it a routine</div>
-            <div class="row"><input class="bname" style=${{ flex: 1, minWidth: '200px' }} placeholder="Routine name (e.g. Leg day)" value=${nom} onInput=${e => setNom(e.target.value)} />
-              <button class="btn" onClick=${onSave}>${editId ? 'Save changes' : 'Save as routine'}</button></div>
+            <div class="row"><button class="btn solid" onClick=${save}>${editId ? 'Save changes' : 'Save routine'}</button><button class="btn" onClick=${onStart}>Start now</button><button class="linkb" onClick=${onClear}>Clear</button></div>
           </div>`}
         <//>
       <//>
@@ -784,9 +797,17 @@ function App() {
   const saveRoutine = () => {
     if (!session.length) return
     const r = { id: editId || 'perso-' + Date.now(), perso: true, nom: nom.trim() || 'My routine', duree: nb(session.length), objectif: '', quand: '', etapes: etapes() }
-    setMine(m => editId ? m.map(x => x.id === editId ? r : x) : [...m, r])
+    setMine(m => editId ? m.map(x => x.id === editId ? r : x) : [r, ...m])
     clearSession(); setBuilding(false)
+    setToast(`Saved: ${r.nom}`); setTimeout(() => setToast(''), 3200)
     setTimeout(() => document.getElementById('routines')?.scrollIntoView(), 250)
+  }
+  const [toast, setToast] = useState('')
+  // Copie une routine préfaite dans le bâtisseur pour la personnaliser et l'enregistrer sous un autre nom
+  const copyRoutine = r => {
+    if (session.length && !confirm(`Replace your current session with a copy of "${r.nom}"?`)) return
+    const ids = [...new Set(r.etapes.map(e => e.item))]
+    setSession(ids); setDoses(Object.fromEntries(r.etapes.map(e => [e.item, e.dosage]))); setNom(r.nom + ' (mine)'); setEditId(null); setBuilding(true)
   }
   const editRoutine = r => { setSession(r.etapes.map(e => e.item)); setDoses(Object.fromEntries(r.etapes.map(e => [e.item, e.dosage]))); setNom(r.nom); setEditId(r.id); setBuilding(true) }
   const deleteRoutine = r => { if (confirm(`Delete the routine "${r.nom}"?`)) { setMine(m => m.filter(x => x.id !== r.id)); if (editId === r.id) clearSession() } }
@@ -799,9 +820,9 @@ function App() {
     <section class="blk" id="routines"><div class="wrap">
       <div class="sec-head"><div><div class="eyebrow" style=${{ marginBottom: '12px' }}>Guided routines</div><h2>Press play.<br/>Follow the pace.</h2></div>
         <p>Each step with its image, its timer and a sound cue. Switch sides when it beeps, move to the next one automatically.${journal.length ? ` ${journal.length} session${journal.length > 1 ? 's' : ''} completed on this device.` : ''}</p></div>
-      <div class="rgrid">${[...mine, ...ROUTINES].map(r => html`<${RoutineCard} key=${r.id} r=${r} onStart=${start} onOpen=${open} onEdit=${editRoutine} onDelete=${deleteRoutine} />`)}
+      <div class="rgrid">${[...mine, ...ROUTINES].map(r => html`<${RoutineCard} key=${r.id} r=${r} onStart=${start} onOpen=${open} onEdit=${editRoutine} onDelete=${deleteRoutine} onCopy=${copyRoutine} />`)}
         <article class="rcard cta"><div class="eyebrow">Your turn</div><h3>Build your session<br/>or your routine.</h3>
-          <p>Click <b style=${{ color: '#fff' }}>+</b> next to the exercises to build your session. Then start it, or give it a name to make it a routine you will find here.</p>
+          <p>Click <b style=${{ color: '#fff' }}>+</b> next to the exercises to build your session. Then tap <b style=${{ color: '#fff' }}>Name & save</b> to keep it here as your own routine. You can also tap <b style=${{ color: '#fff' }}>Customize</b> on any routine to make your own version.</p>
           <div class="go" style=${{ marginTop: 0 }}><a class="btn solid" href="#bibliotheque" style=${{ textDecoration: 'none' }}>Choose my exercises</a>${session.length > 0 && html`<button class="btn" onClick=${() => setBuilding(true)}>See my session · ${session.length}</button>`}</div></article>
       </div>
     </div></section>
@@ -817,9 +838,10 @@ function App() {
       <div class="thumbs">${session.slice(0, 4).map(id => html`<img key=${id} src=${BYID[id]?.image} alt="" />`)}</div>
       <b>${editId ? 'Routine' : 'My session'} · ${session.length}</b>
       <button class="clear" onClick=${clearSession}>Clear</button>
-      <button class="btn sm" style=${{ borderColor: '#0003' }} onClick=${() => setBuilding(true)}>Build</button>
+      <button class="btn sm" style=${{ borderColor: '#0003' }} onClick=${() => setBuilding(true)}>Name & save</button>
       <button class="btn solid sm" onClick=${startSession}>Start</button>
     </div>
+    ${toast && html`<div class="toast" role="status">✓ ${toast}</div>`}
     <${Fiche} id=${fiche} onClose=${() => setFiche(null)} onOpen=${open} session=${session} toggle=${toggle} onStartOne=${startOne} log=${log} onLog=${addLog} />
     <${Builder} open=${building} onClose=${() => setBuilding(false)} session=${session} setSession=${setSession} doses=${doses} setDoses=${setDoses} nom=${nom} setNom=${setNom} editId=${editId} onSave=${saveRoutine} onStart=${startSession} onClear=${clearSession} />
     <${Player} routine=${playing} onClose=${() => setPlaying(null)} onOpen=${open} onLog=${addLog} />
